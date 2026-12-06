@@ -66,16 +66,4 @@
     }
 }
 
-// Tableaux de bord (is_tableau_de_bord18) : tableaux croisés au style JES,
-// en-tête vert foncé, lignes alternées crème
-.o_pivot_dashboard_tile .o_pivot table {
-    thead th {
-        background-color: #2F5D3A !important;
-        color: #fff !important;
-    }
-    tbody tr:nth-child(even) > * {
-        background-color: #FBF5E6 !important;
-    }
-}
-
 
