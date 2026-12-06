@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-from odoo import fields, models, api  
+from datetime import timedelta
+from odoo import fields, models, api
 from markupsafe import Markup
 from .is_centrale import SECTEUR_SELECTION
+
+# Étapes des devis en attente (indicateur et colonne « Devis > 30 j » du tableau de bord commercial)
+DEVIS_EN_ATTENTE = ['Devis envoyé', 'A Relancer']
 
 
 class IsProvenanceClient(models.Model):
@@ -39,7 +43,50 @@ class crm_lead(models.Model):
         help="1 si l'opportunité est perdue, 0 sinon. Utilisé pour calculer un taux de conversion (somme = nombre de perdues).",
     )
 
-    @api.depends('stage_id', 'stage_id.is_won', 'active')
+    # Tableau par vendeur (tableau croisé du tableau de bord commercial) : une somme par colonne
+    is_en_cours = fields.Integer(
+        "Pistes ouvertes", compute='_compute_is_gagne_perdu', store=True,
+        help="1 si l'opportunité est en cours (active et pas gagnée), 0 sinon.",
+    )
+    is_revenu_en_cours = fields.Monetary(
+        "Pipeline ouvert", currency_field='company_currency', compute='_compute_is_gagne_perdu', store=True,
+        help="Revenu attendu si l'opportunité est en cours, 0 sinon.",
+    )
+    is_revenu_gagne = fields.Monetary(
+        "Montant gagné", currency_field='company_currency', compute='_compute_is_gagne_perdu', store=True,
+        help="Revenu attendu si l'opportunité est gagnée, 0 sinon.",
+    )
+    is_devis_30j = fields.Integer(
+        "Devis > 30 j", compute='_compute_is_devis_30j', store=True,
+        help="1 si l'opportunité est à l'étape « Devis envoyé » ou « A Relancer » sans changement d'état "
+             "depuis plus de 30 jours, 0 sinon. Recalculé chaque nuit (la valeur dépend du jour).",
+    )
+
+    @api.depends('stage_id', 'stage_id.name', 'active', 'is_date_changement_etat')
+    def _compute_is_devis_30j(self):
+        limite = fields.Datetime.now() - timedelta(days=30)
+        for lead in self:
+            lead.is_devis_30j = 1 if (
+                lead.active
+                and lead.stage_id.name in DEVIS_EN_ATTENTE
+                and lead.is_date_changement_etat
+                and lead.is_date_changement_etat < limite
+            ) else 0
+
+    @api.model
+    def cron_recalcul_devis_30j(self):
+        """Tâche planifiée (chaque nuit) : devis passés à plus de 30 jours sans changement d'état"""
+        limite = fields.Datetime.now() - timedelta(days=30)
+        leads = self.search([
+            ('is_devis_30j', '=', 0),
+            ('stage_id.name', 'in', DEVIS_EN_ATTENTE),
+            ('is_date_changement_etat', '<', limite),
+        ])
+        if leads:
+            self.env.add_to_compute(self._fields['is_devis_30j'], leads)
+            leads.flush_recordset(['is_devis_30j'])
+
+    @api.depends('stage_id', 'stage_id.is_won', 'active', 'expected_revenue')
     def _compute_is_gagne_perdu(self):
         # Mutuellement exclusifs : une opportunité archivée est comptée comme perdue,
         # même si son étape affiche encore "Gagné" (ex. incohérence en base suite à un
@@ -48,6 +95,9 @@ class crm_lead(models.Model):
         for lead in self:
             lead.is_perdu = 1 if not lead.active else 0
             lead.is_gagne = 1 if (lead.active and lead.stage_id.is_won) else 0
+            lead.is_en_cours = 1 if (lead.active and not lead.stage_id.is_won) else 0
+            lead.is_revenu_en_cours = lead.expected_revenue if lead.is_en_cours else 0
+            lead.is_revenu_gagne = lead.expected_revenue if lead.is_gagne else 0
     is_devis_signe_ids = fields.Many2many(
         'ir.attachment',
         'crm_lead_devis_signe_rel',

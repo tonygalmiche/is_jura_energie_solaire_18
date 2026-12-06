@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name"     : "Module Odoo 18 pour Jura Energie Solaire",
-    "version"  : "18.0.0.4",
+    "version"  : "18.0.0.5",
     "author"   : "InfoSaône",
     "category" : "InfoSaône",
     "description": """
@@ -35,8 +35,7 @@ Module Odoo 18 pour Jura Energie Solaire
         "report/report_layout.xml",
         "report/report_purchase_order.xml",
         "report/report_bon_intervention.xml",
-        "data/mail_template_bon_intervention.xml",
-        "views/base_menu_security.xml",
+        "data/mail_template_bon_intervention.xml",        "views/base_menu_security.xml",
         "views/res_company_view.xml",
         "views/res_partner_view.xml",
         "views/res_users_view.xml",
